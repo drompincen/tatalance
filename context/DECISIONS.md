@@ -7,7 +7,7 @@
 **Consequences:** Trade-offs accepted
 -->
 
-## Current stack (2026-06)
+## Current stack (2026-11)
 
 | Layer | As deployed |
 |---|---|
@@ -15,14 +15,31 @@
 | Database | MongoDB Atlas (per-env database) |
 | Local/test DB | Flapdoodle embedded MongoDB |
 | Frontend | Plain HTML/JS in `static/` (not React) |
-| Hosting | AWS Elastic Beanstalk (branch-per-env) |
-| CI/CD | GitHub Actions (OIDC deploy) |
+| Hosting | Google Cloud Run, one service per branch (`prod`, `luciano`, `drom`), scale to zero |
+| HTTPS / CDN | Built into Cloud Run (`*.run.app`); CloudFront retired |
+| CI/CD | GitHub Actions: `ci.yml` (tests) + `deploy-gcp.yml` (Workload Identity Federation, keyless) |
+| Agent API | `/api/agent/**` separate security chain, hashed scoped API keys, task inbox + approval queue |
 | Auth | Spring Security form login + optional Google OAuth; static `login.html` |
 | Errors | `GlobalExceptionHandler` + `ApiMessageResolver` (EN/ES via `Accept-Language`) |
 
 Entries below marked **[SUPERSEDED]** are historical — kept for context, not current guidance.
 
 ---
+
+## 2026-11-28 Moved AWS → Google Cloud Run (free tier)
+**Context:** AWS and Atlas billing lapsed after a card change; hosting cost more than a demo with no users is worth.
+**Decision:** One Cloud Run service per deploy branch (`prod`, `luciano`, `drom`), `min=0 max=1`, image from a multi-stage `Dockerfile`, secrets in Secret Manager, deploys through Workload Identity Federation. `main` is CI-only; `tatalance-qa` retired. Reuses the existing Atlas cluster and per-env DBs; Atlas Network Access opened to `0.0.0.0/0` for Cloud Run.
+**Consequences:** ~5–10 s cold start after idle. Free-tier quotas are shared across the 3 services. AWS EB/CloudFront docs are historical only.
+
+## 2026-11-28 Agent API: separate surface, hashed scoped keys, approvals
+**Context:** Objective 2: only drom's own bot may call the app, and money / client-facing actions need a human click.
+**Decision:** `/api/agent/**` has its own `SecurityFilterChain` (`@Order(1)`): Bearer API key only, stateless, no Basic/form/session/CSRF. Browser routes never accept keys. Keys are `tlk_<prefix>_<secret>`, stored as SHA-256 only, with scopes, expiry and revoke. Per-key rate limit, optional HMAC signing (timestamp + nonce), and one activity-log row per call. Money and send actions are `ApprovalAction`s that agents can only propose; they run in the owner's request on approve, and a key can never approve its own proposal. Tasks built from email are `untrusted`; direct writes while working them return 409 (propose instead).
+**Consequences:** Rate limit and nonce cache are in memory (fine with `max-instances=1`). Existing controllers are reused by setting the key owner as principal.
+
+## 2026-11-28 Gmail / Docs via the owner's OAuth, drafts only
+**Context:** Objective 3 assistant needs business mail and Docs.
+**Decision:** Scopes `gmail.modify`, `gmail.compose`, `drive.file` (no `gmail.send`, no full `drive`). Refresh token AES-GCM encrypted with `APP_TOKEN_ENC_KEY`. Agent can read (wrapped as untrusted), label and draft; sending is a `mail_send` approval.
+**Consequences:** A plain @gmail.com account in OAuth "Testing" mode must reconnect every 7 days; a Workspace account with an Internal consent screen avoids that.
 
 ## 2026-04-27 DocumentDB over RDS PostgreSQL [SUPERSEDED]
 **Superseded by:** MongoDB Atlas (2026 deploy)
@@ -110,3 +127,33 @@ Entries below marked **[SUPERSEDED]** are historical — kept for context, not c
 **Context:** The legacy `de.flapdoodle.embed.mongo` artifact does not auto-configure with Spring Boot 3. `@DataMongoTest` silently fails to start an embedded MongoDB, causing all repository tests to fail with connection refused.
 **Decision:** Use `de.flapdoodle.embed:de.flapdoodle.embed.mongo.spring30x` in `test` scope.
 **Consequences:** `@DataMongoTest` slices work correctly. `@SpringBootTest` also auto-configures embedded MongoDB. No test profile MongoDB URI override needed.
+
+## 2026-07-20 CloudFront in front of each EB env for mobile HTTPS
+**Context:** Elastic Beanstalk's `*.eba-*.us-east-1.elasticbeanstalk.com` domains serve **HTTP only** — there is no TLS listener, so `https://<env>.elasticbeanstalk.com` simply times out. Mobile Safari (and most real-device testing) requires HTTPS. We needed HTTPS without buying a domain or managing a certificate.
+**Decision:** Put **one CloudFront distribution in front of each EB environment**. CloudFront terminates TLS with its free default `*.cloudfront.net` certificate and forwards to the EB origin. The distributions are created **manually in the console — they are NOT in the repo / IaC**.
+
+```
+Mobile browser ──HTTPS──▶ CloudFront (d……..cloudfront.net) ──HTTP:80──▶ EB nginx ──▶ Spring Boot
+     (viewer)             TLS terminated here                origin (no TLS)          API + static UI
+```
+
+Distribution behavior (all three identical; verified 2026-07-20 via `aws cloudfront get-distribution-config`):
+- **Viewer protocol:** `redirect-to-https` — plain `http://…cloudfront.net` is redirected up to HTTPS.
+- **Origin protocol:** `http-only`, port 80 — EB has no HTTPS for CloudFront to talk to.
+- **Allowed methods:** ALL (`GET/HEAD/OPTIONS/PUT/POST/PATCH/DELETE`) — the REST API needs writes.
+- **Cache policy:** AWS-managed **CachingDisabled** — nothing is cached (the app is dynamic).
+- **Origin request policy:** AWS-managed **AllViewer** — forwards **all** viewer headers, cookies, and query strings to the origin, including `Authorization`, the `JSESSIONID` cookie, and the CSRF token. This is why HTTP Basic, form-login sessions, and CSRF all keep working through CloudFront.
+
+Current domains (they are not in code — look them up with `aws cloudfront list-distributions --profile drom-admin`):
+
+| Env | HTTPS URL (open `/login.html`) | Distribution Id | Origin |
+|---|---|---|---|
+| drom | https://d22fckr1nry9y2.cloudfront.net | `ERMUPVT68E4VF` | tatalance-drom |
+| luciano | https://d1azhf85ydpcl8.cloudfront.net | `EQ5A0IC19GWVE` | tatalance-luciano |
+| prod | https://d233sbm7obwqjh.cloudfront.net | `E1U9J0OLW93VDR` | tatalance-prod |
+
+**Consequences:**
+- **`*.cloudfront.net` domains are random and assigned at creation.** Delete + recreate a distribution and the domain changes, breaking old bookmarks. This bit us on **2026-06-30**: an AWS billing lapse deleted the distributions, and recreating them produced the domains above — which is why previously-saved mobile links stopped working ("links not working after I upgraded my plan").
+- **No IaC** — these distributions are undocumented "pets." Recreating one is a manual console step; when you do, update the table above and `CLAUDE.md` → Cloud Infrastructure.
+- **CloudFront passes the origin's `401` through unchanged.** `/`, `/index.html`, and `/favicon.ico` return `401 WWW-Authenticate: Basic` (Spring Security `httpBasic`), and browsers auto-request `/favicon.ico` on every page — so the **native Basic-auth dialog can pop even on the public login/register pages**. Enter the app at **`/login.html`**. (See `docs/troubleshooting.md` → CloudFront / HTTPS.)
+- **Durable fix (not done yet):** a custom domain (Route 53 + an ACM certificate as a CloudFront alias) gives a stable URL that survives distribution recreation.

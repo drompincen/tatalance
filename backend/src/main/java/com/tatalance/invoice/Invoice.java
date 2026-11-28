@@ -27,6 +27,8 @@ public class Invoice {
     private BigDecimal hourlyRate;
     private Long durationMinutes;
     private String venmoHandle;
+    /** Google Doc made for this invoice by the assistant (Objective 3). */
+    private String docUrl;
     private InvoiceStatus status = InvoiceStatus.OUTSTANDING;
     private List<Payment> payments = new ArrayList<>();
     private Instant createdAt;
@@ -65,4 +67,6 @@ public class Invoice {
     public void setPayments(List<Payment> payments) { this.payments = payments; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
+    public String getDocUrl() { return docUrl; }
+    public void setDocUrl(String docUrl) { this.docUrl = docUrl; }
 }

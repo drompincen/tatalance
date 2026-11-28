@@ -68,6 +68,24 @@ class HeaderBadgeTest {
     @MockBean
     ProfileRepository profileRepository;
 
+    // New controllers from the v2 agent API / Google assistant (scanned by @WebMvcTest with no controller arg)
+    @MockBean
+    com.tatalance.agent.AgentTaskService agentTaskService;
+    @MockBean
+    com.tatalance.agent.AgentTaskRepository agentTaskRepository;
+    @MockBean
+    com.tatalance.agent.ApiKeyService apiKeyService;
+    @MockBean
+    com.tatalance.agent.ApiKeyRepository apiKeyRepository;
+    @MockBean
+    com.tatalance.google.GoogleAuthService googleAuthService;
+    @MockBean
+    com.tatalance.google.GmailService gmailService;
+    @MockBean
+    com.tatalance.google.DocsService docsService;
+    @MockBean
+    com.tatalance.google.GoogleConnectionRepository googleConnectionRepository;
+
     @Test
     void should_haveDynamicDbBadgeElement() throws Exception {
         mockMvc.perform(get("/index.html"))

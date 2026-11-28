@@ -1,0 +1,37 @@
+name: CI
+
+# Integration branch: tests + coverage gate only. No deploy from main (see deploy-gcp.yml).
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+jobs:
+  test:
+    # Pinned to 22.04: embedded Flapdoodle Mongo 6.0.5 has an ubuntu2204 binary but no ubuntu2404 one.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'corretto'
+          cache: maven
+
+      - name: Cache embedded MongoDB (flapdoodle)
+        uses: actions/cache@v4
+        with:
+          path: ~/.embedmongo
+          key: ${{ runner.os }}-embedmongo-${{ hashFiles('**/pom.xml') }}
+
+      - name: Run tests with JaCoCo coverage gate
+        # Do NOT pass -P-dev here: the dev profile provides the embedded Mongo the tests need.
+        run: cd backend && mvn clean verify -B --no-transfer-progress '-Dmaven.javadoc.skip=true'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jacoco-report
+          path: backend/target/site/jacoco/

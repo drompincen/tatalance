@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# tata — tiny CLI for the Tatalance agent API (Objective 2).
+#
+#   export TATA_URL=https://tatalance-drom-xxxx.run.app   # your Cloud Run URL (or http://localhost:8080)
+#   export TATA_KEY=tlk_...                               # created on /assistant.html; never commit it
+#
+#   tata whoami
+#   tata tasks [STATUS]            list tasks (PENDING, IN_PROGRESS, NEEDS_APPROVAL, DONE, FAILED)
+#   tata create "prompt" [type]    add a task for the bot (default type: job)
+#   tata approvals                 list items waiting for approval      (key needs approvals:write)
+#   tata approve ID | reject ID    decide an approval item               (key needs approvals:write)
+#
+# Output is JSON (pipe into jq if you have it). Exit code is non-zero on HTTP errors.
+set -euo pipefail
+
+: "${TATA_URL:?set TATA_URL to the app URL}"
+: "${TATA_KEY:?set TATA_KEY to an agent API key}"
+URL="${TATA_URL%/}"
+
+call() {
+  local method="$1" path="$2" body="${3:-}"
+  local args=(-sS --fail-with-body -X "$method" -H "Authorization: Bearer $TATA_KEY" -H "Accept: application/json")
+  if [[ -n "$body" ]]; then args+=(-H "Content-Type: application/json" --data-binary "$body"); fi
+  curl "${args[@]}" "$URL$path"
+  echo
+}
+
+json_str() { python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$1"; }
+
+cmd="${1:-help}"; shift || true
+case "$cmd" in
+  whoami)    call GET /api/agent/whoami ;;
+  tasks)     call GET "/api/agent/tasks${1:+?status=$1}" ;;
+  create)    [[ $# -ge 1 ]] || { echo "usage: tata create \"prompt\" [type]" >&2; exit 2; }
+             call POST /api/agent/tasks "{\"prompt\":$(json_str "$1"),\"type\":$(json_str "${2:-job}")}" ;;
+  approvals) call GET /api/agent/approvals ;;
+  approve)   call POST "/api/agent/approvals/${1:?id}/approve" ;;
+  reject)    call POST "/api/agent/approvals/${1:?id}/reject" ;;
+  *)         sed -n '2,16p' "$0"; [[ "$cmd" == help ]] || exit 2 ;;
+esac

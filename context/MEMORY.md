@@ -2,6 +2,10 @@
 
 ## Current Focus
 
+**2026-11-28: v2 objectives (`drom-plans/tatalance-objectives.md`).** Hosting moved AWS → Google Cloud Run (free). The repo side of Objectives 1–3 is built on `claude/project-thread-ghtmwm` (PR to `main`): Dockerfile + `deploy-gcp.yml` + `ci.yml`, agent API (`/api/agent/**`, hashed scoped keys, task inbox, approvals), `tata` CLI, Grok runner, chat widget, Gmail/Docs. **Waiting on drom:** Atlas network access `0.0.0.0/0` + per-env URIs (existing cluster, no new M0), `scripts/gcp-bootstrap.sh`, repo variables, Google OAuth client, bot key + xAI key (list in the objectives plan "Progress" section). v1 plan is paused.
+
+**Project status (2026-11-28): semi-abandoned / hosting down.** Learning project; hosting cost more than it was worth and nobody uses it. AWS account unpaid after a card change → `drom-admin` keys return `InvalidClientTokenId`; EB envs + CloudFront are presumably suspended. Atlas also sending failure emails. Pushes to `drom`/`luciano`/`main` will trigger deploy workflows that fail until AWS is restored or the workflows are disabled. Work now continues from the Claude iPhone app project "tatalance" (GitHub repo is the source of truth). Open: PR #125 (`luciano` → `main`, 28 commits); `drom` is 1 commit ahead of main (CloudFront docs).
+
 **Epic 13 (#102): completed on `luciano`** — PR #114 open (`luciano` → `main`); includes #103–#108 and #106 (`ApiMessageResolver` + `Accept-Language`). Awaiting drom review + merge.
 
 **Next build:** Epic 12 (#96) map location picker — **blocked on drom** #97 / #109 (Google Maps API key on EB). Luciano stories: #98 → #99 → #101; optional #100.

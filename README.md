@@ -2,6 +2,27 @@
 
 Chauffeur platform POC — Spring Boot 3.3.5, Flapdoodle embedded MongoDB, static UI bundled in JAR.
 
+## Hosting status (Nov 2026)
+
+AWS (Elastic Beanstalk + CloudFront) lapsed and is no longer used. The app now deploys to **Google Cloud Run** at $0/month:
+a push to `prod`, `luciano` or `drom` deploys `tatalance-<branch>` (see `CLAUDE.md` → Cloud Infrastructure).
+Until the one-time setup (`scripts/gcp-bootstrap.sh`) is done, CI only runs the tests. Locally, run it as below
+with the default `dev` profile (embedded Mongo), or with Docker:
+
+```bash
+docker build -t tatalance .
+docker run -p 8080:8080 -e SPRING_DATA_MONGODB_URI='mongodb+srv://…/tatalance-drom' tatalance
+```
+
+## Assistant and agent API
+
+- **Keys & Google:** sign in, open `/assistant.html`. Create an agent API key (scopes, expiry, revoke; shown once, stored hashed) and connect the business Google account.
+- **Chat + approvals:** the 💬 button on `index.html` / `freelance.html`. Chat messages become tasks for the bot. Invoices, bookings from email and email sending wait in **Approvals** until you approve.
+- **Agent endpoints:** `/api/agent/**`, `Authorization: Bearer tlk_…` only (no session, no CSRF). Tasks: `GET tasks/next` (204 when empty), `POST tasks/claim-next`, `POST tasks/{id}/complete|fail`, `POST tasks/propose`. Tools under `/api/agent/tools/`: `clients`, `rides`, `rides/{id}/complete`, `invoices/unpaid`, `invoices/propose`, `stats`, `mail/messages`, `mail/messages/{id}/labels`, `mail/drafts`, `mail/send-requests`, `docs`, `docs/{id}/replace`. Every call is in the Activity log.
+- **CLI:** `TATA_URL=… TATA_KEY=… scripts/tata tasks | create "…" | approvals | approve ID` (approving needs a key with `approvals:write`; a key can never approve its own proposals).
+- **Grok bot:** `scripts/grokbot/runner.py` (stdlib Python). Run it every minute (cron or Cloud Scheduler). It only calls Grok when a task is pending. Env: `TATA_URL`, `TATA_KEY`, `XAI_API_KEY`, optional `GROK_MODEL`, `TATA_SIGN=1`.
+- **Server env:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `APP_TOKEN_ENC_KEY` (`openssl rand -base64 32`), optional `APP_BASE_URL`, `APP_AGENT_REQUIRE_SIGNATURE=true`, `APP_AGENT_RATE_LIMIT`.
+
 ## Running
 
 | Environment | Command | Notes |
