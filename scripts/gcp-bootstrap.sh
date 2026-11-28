@@ -79,7 +79,7 @@ for env in "${ENVS[@]}"; do
     g iam service-accounts create "$sa" --display-name "Tatalance $env runtime"
   if ! exists g secrets describe "$secret"; then
     g secrets create "$secret" --replication-policy automatic
-    read -r -s -p "Atlas URI for $env (mongodb+srv://..., DB name tatalance-$env; blank = skip): " uri; echo
+    read -r -s -p "Existing Atlas URI for $env (mongodb+srv://...@tatalance-cluster.6mdixph.mongodb.net/tatalance-$env; blank = skip): " uri; echo
     [[ -n "$uri" ]] && printf '%s' "$uri" | g secrets versions add "$secret" --data-file=-
   fi
   g secrets add-iam-policy-binding "$secret" \

@@ -5,7 +5,7 @@
 This is a two-person project: **drom** (father, lead) and **luciano** (son, learning Java/cloud/MongoDB).
 Both use Claude Code in WSL2. Each has their own branch and cloud sandbox.
 
-| Developer | Branch | Cloud Run service (auto-deploy on push) | MongoDB DB (one free Atlas M0) |
+| Developer | Branch | Cloud Run service (auto-deploy on push) | MongoDB DB (existing Atlas cluster) |
 |---|---|---|---|
 | drom | `drom` | `tatalance-drom` | `tatalance-drom` |
 | luciano | `luciano` | `tatalance-luciano` | `tatalance-luciano` |
@@ -108,7 +108,7 @@ If not, follow `docs/luciano-setup.md` Step 2.
 - Pipeline: `.github/workflows/deploy-gcp.yml`: push to `prod|luciano|drom` → `mvn clean verify` → Docker image (`Dockerfile`, Flapdoodle excluded via `-P-dev`) → `gcloud run deploy tatalance-<branch>` → smoke test (`/api/info`, `/login.html`). Deploy is skipped until `GCP_PROJECT_ID` is set. `ci.yml` runs tests on PRs and `main`.
 - Keyless deploys via Workload Identity Federation (no long-lived cloud keys in GitHub).
 - URLs: `https://tatalance-<env>-<hash>.<region>.run.app` (HTTPS built in, no CloudFront). Look up with `gcloud run services list`.
-- MongoDB Atlas: one free M0 cluster, one DB + one DB user per env. Network access `0.0.0.0/0` (Cloud Run has no fixed egress IP on the free tier).
+- MongoDB Atlas: the **existing** cluster `tatalance-cluster.6mdixph.mongodb.net`, one DB per env (`tatalance-prod/-luciano/-drom`). Its Network Access list must include `0.0.0.0/0`, because Cloud Run has no fixed egress IP on the free tier. Per-env URIs live in Secret Manager as `mongodb-uri-<env>`.
 - Agent API (`/api/agent/**`, API keys only), chat, and Gmail/Docs assistant: see README "Assistant and agent API".
 - **Legacy AWS (lapsed Nov 2026, do not use):** account `043272859271`, EB app `tatalance`, CloudFront distributions. Kept only for history in `context/DECISIONS.md`.
 

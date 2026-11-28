@@ -26,7 +26,7 @@ Ground rules (all objectives):
 **Outcome:** a push to `prod`, `luciano` or `drom` auto-deploys that branch to its own Google Cloud Run
 service over HTTPS, using its own database, at $0/month. AWS (Elastic Beanstalk + CloudFront) is gone.
 
-| Branch | Cloud Run service | MongoDB database (one free Atlas M0 cluster) |
+| Branch | Cloud Run service | MongoDB database (existing Atlas cluster `tatalance-cluster`) |
 |---|---|---|
 | `prod` | `tatalance-prod` | `tatalance-prod` |
 | `luciano` | `tatalance-luciano` | `tatalance-luciano` |
@@ -43,7 +43,8 @@ service over HTTPS, using its own database, at $0/month. AWS (Elastic Beanstalk 
 - [ ] The AWS deploy workflow is deleted (done), and the AWS + Atlas paid resources are shut down or left to lapse (drom)
 
 **Key results / steps**
-1. **Atlas:** create a free M0 cluster with the 3 DBs. `mongodump` the old data first if Atlas still allows access.
+1. **Atlas:** reuse the existing cluster (`tatalance-cluster.6mdixph.mongodb.net`) and its per-env DBs; no new cluster, no data move.
+   (Updated 2026-11-28: drom confirmed we already use Atlas.)
    Allow network access from anywhere (`0.0.0.0/0`), because Cloud Run has no fixed outbound IP on the free tier; rely on strong DB user passwords.
    Use one DB user per environment, each with rights to only its own DB.
 2. **GCP project + billing:**
@@ -174,7 +175,7 @@ Built and tested in the repo (`mvn clean verify`: 362 tests, line 84%, branch 62
   Gmail list/label/draft, `mail_send` approval, Docs create/copy-template/fill, invoice `docUrl`), untrusted-mail guard.
 
 Needs drom's hands (console / credentials), in order:
-1. Atlas: create the free M0 cluster, 3 DBs + 3 DB users, network `0.0.0.0/0`; `mongodump` old data if still reachable.
+1. Atlas (existing cluster): make sure billing is current if the cluster is a paid tier, add `0.0.0.0/0` to Network Access (EB's IPs won't match Cloud Run), and copy each env's `mongodb+srv://…/tatalance-<env>` URI (the old EB `SPRING_DATA_MONGODB_URI` values work) for step 2.
 2. GCP: `bash scripts/gcp-bootstrap.sh --project <id> --billing <billing-account>` (paste each env's Mongo URI when asked), then `gh variable set` the 4 values it prints.
 3. Merge the PR to `main`, then merge `main` into `prod`, `luciano`, `drom` (each push deploys). Check iPhone login on each `*.run.app` URL.
 4. Optional: GitHub environment `prod` with a required reviewer.

@@ -28,7 +28,7 @@ Entries below marked **[SUPERSEDED]** are historical — kept for context, not c
 
 ## 2026-11-28 Moved AWS → Google Cloud Run (free tier)
 **Context:** AWS and Atlas billing lapsed after a card change; hosting cost more than a demo with no users is worth.
-**Decision:** One Cloud Run service per deploy branch (`prod`, `luciano`, `drom`), `min=0 max=1`, image from a multi-stage `Dockerfile`, secrets in Secret Manager, deploys through Workload Identity Federation. `main` is CI-only; `tatalance-qa` retired. One free Atlas M0 cluster with a DB and DB user per env.
+**Decision:** One Cloud Run service per deploy branch (`prod`, `luciano`, `drom`), `min=0 max=1`, image from a multi-stage `Dockerfile`, secrets in Secret Manager, deploys through Workload Identity Federation. `main` is CI-only; `tatalance-qa` retired. Reuses the existing Atlas cluster and per-env DBs; Atlas Network Access opened to `0.0.0.0/0` for Cloud Run.
 **Consequences:** ~5–10 s cold start after idle. Free-tier quotas are shared across the 3 services. AWS EB/CloudFront docs are historical only.
 
 ## 2026-11-28 Agent API: separate surface, hashed scoped keys, approvals
