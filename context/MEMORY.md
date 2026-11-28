@@ -2,6 +2,8 @@
 
 ## Current Focus
 
+**Project status (2026-11-28): semi-abandoned / hosting down.** Learning project; hosting cost more than it was worth and nobody uses it. AWS account unpaid after a card change → `drom-admin` keys return `InvalidClientTokenId`; EB envs + CloudFront are presumably suspended. Atlas also sending failure emails. Pushes to `drom`/`luciano`/`main` will trigger deploy workflows that fail until AWS is restored or the workflows are disabled. Work now continues from the Claude iPhone app project "tatalance" (GitHub repo is the source of truth). Open: PR #125 (`luciano` → `main`, 28 commits); `drom` is 1 commit ahead of main (CloudFront docs).
+
 **Epic 13 (#102): completed on `luciano`** — PR #114 open (`luciano` → `main`); includes #103–#108 and #106 (`ApiMessageResolver` + `Accept-Language`). Awaiting drom review + merge.
 
 **Next build:** Epic 12 (#96) map location picker — **blocked on drom** #97 / #109 (Google Maps API key on EB). Luciano stories: #98 → #99 → #101; optional #100.
