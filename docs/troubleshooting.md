@@ -34,7 +34,30 @@ de:
 
 ---
 
-## Cloud (Elastic Beanstalk)
+## Cloud (Google Cloud Run)
+
+### Where are the logs?
+```bash
+gcloud run services logs read tatalance-drom --region us-central1 --limit 100
+gcloud run services describe tatalance-drom --region us-central1   # URL, revision, env, secrets
+```
+
+### Deploy job was skipped
+`deploy-gcp.yml` only deploys when the repo variable `GCP_PROJECT_ID` is set. Run `scripts/gcp-bootstrap.sh` once, then set the variables it prints.
+
+### Deploy fails with "Permission denied" / auth errors
+Check `GCP_WIF_PROVIDER` and `GCP_DEPLOY_SA` repo variables, and that the provider's attribute condition names this repo. Re-running the bootstrap script is safe.
+
+### App starts but can't reach MongoDB
+The secret `mongodb-uri-<env>` must hold a full `mongodb+srv://…/tatalance-<env>` URI, and Atlas network access must allow `0.0.0.0/0`. Add a new version: `printf '%s' "$URI" | gcloud secrets versions add mongodb-uri-drom --data-file=-`, then redeploy.
+
+### First request is slow
+Scale-to-zero cold start (about 5–10 s). Expected on the free tier.
+
+### Assistant: "Google is not configured"
+Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `APP_TOKEN_ENC_KEY` (base64 of 32 random bytes: `openssl rand -base64 32`) on the service, ideally from Secret Manager. Add `https://<service-url>/api/google/callback` as an authorized redirect URI on the OAuth client. With a plain @gmail.com account in Testing mode, reconnect every 7 days.
+
+## Cloud (Elastic Beanstalk) — legacy, AWS lapsed Nov 2026
 
 ### 502 Bad Gateway
 
@@ -127,7 +150,7 @@ aws elasticbeanstalk describe-environments \
 
 ---
 
-## Cloud (CloudFront / HTTPS)
+## Cloud (CloudFront / HTTPS) — legacy
 
 Each environment is fronted by a CloudFront distribution that terminates TLS — mobile needs HTTPS and the EB `*.elasticbeanstalk.com` domain is **HTTP-only**. How it works: `context/DECISIONS.md` → "CloudFront in front of each EB env for mobile HTTPS".
 

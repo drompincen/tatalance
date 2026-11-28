@@ -1,7 +1,8 @@
 ---
 name: hosting-recovery
 title: "Hosting recovery / wind-down after AWS + Atlas billing lapse"
-status: in-progress
+status: superseded
+superseded_by: tatalance-objectives.md
 created: 2026-11-28
 owner: drom
 current_chapter: 1
@@ -22,6 +23,8 @@ current_chapter: 1
 
 ## Decision needed first (drom)
 
+**Decided 2026-11-28:** move to Google Cloud Run, keep it free. See `tatalance-objectives.md` (replaces Chapter 2).
+
 Pick one path before starting Chapter 2:
 
 | Path | Cost | Outcome |
@@ -30,14 +33,14 @@ Pick one path before starting Chapter 2:
 | B. Data only | $0 | Atlas M0 keeps the data, AWS stays dead, cheaper hosting can be added later |
 | C. Full restore | AWS bill + Atlas bill | Everything back as it was |
 
-## Chapter 1 — Stop the noise (pending)
+## Chapter 1 — Stop the noise (completed 2026-11-28, via the Cloud Run PR)
 
 Do this whatever path is picked.
 
-- [ ] List the workflows: `gh workflow list`
-- [ ] Disable every deploy workflow that targets EB: `gh workflow disable <name>`
-- [ ] Add a "Hosting status" section to `README.md`: cloud envs are offline, run it locally with the dev profile (embedded Mongo via Flapdoodle)
-- [ ] Commit to `drom` and open a PR to `main`. Do not push to `main` directly.
+- [x] List the workflows: `gh workflow list` (only `deploy.yml`)
+- [x] Disable every deploy workflow that targets EB: `deploy.yml` deleted; replaced by `ci.yml` + `deploy-gcp.yml`
+- [x] Add a "Hosting status" section to `README.md`: cloud envs are offline, run it locally with the dev profile (embedded Mongo via Flapdoodle)
+- [x] Commit and open a PR to `main`. Do not push to `main` directly.
 
 ## Chapter 2A — Wind down (pending)
 

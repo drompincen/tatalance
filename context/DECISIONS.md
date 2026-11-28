@@ -7,7 +7,7 @@
 **Consequences:** Trade-offs accepted
 -->
 
-## Current stack (2026-06)
+## Current stack (2026-11)
 
 | Layer | As deployed |
 |---|---|
@@ -15,15 +15,31 @@
 | Database | MongoDB Atlas (per-env database) |
 | Local/test DB | Flapdoodle embedded MongoDB |
 | Frontend | Plain HTML/JS in `static/` (not React) |
-| Hosting | AWS Elastic Beanstalk (branch-per-env) |
-| HTTPS / CDN | AWS CloudFront — one distribution per EB env (mobile HTTPS; EB origins are HTTP-only) |
-| CI/CD | GitHub Actions (OIDC deploy) |
+| Hosting | Google Cloud Run, one service per branch (`prod`, `luciano`, `drom`), scale to zero |
+| HTTPS / CDN | Built into Cloud Run (`*.run.app`); CloudFront retired |
+| CI/CD | GitHub Actions: `ci.yml` (tests) + `deploy-gcp.yml` (Workload Identity Federation, keyless) |
+| Agent API | `/api/agent/**` separate security chain, hashed scoped API keys, task inbox + approval queue |
 | Auth | Spring Security form login + optional Google OAuth; static `login.html` |
 | Errors | `GlobalExceptionHandler` + `ApiMessageResolver` (EN/ES via `Accept-Language`) |
 
 Entries below marked **[SUPERSEDED]** are historical — kept for context, not current guidance.
 
 ---
+
+## 2026-11-28 Moved AWS → Google Cloud Run (free tier)
+**Context:** AWS and Atlas billing lapsed after a card change; hosting cost more than a demo with no users is worth.
+**Decision:** One Cloud Run service per deploy branch (`prod`, `luciano`, `drom`), `min=0 max=1`, image from a multi-stage `Dockerfile`, secrets in Secret Manager, deploys through Workload Identity Federation. `main` is CI-only; `tatalance-qa` retired. One free Atlas M0 cluster with a DB and DB user per env.
+**Consequences:** ~5–10 s cold start after idle. Free-tier quotas are shared across the 3 services. AWS EB/CloudFront docs are historical only.
+
+## 2026-11-28 Agent API: separate surface, hashed scoped keys, approvals
+**Context:** Objective 2: only drom's own bot may call the app, and money / client-facing actions need a human click.
+**Decision:** `/api/agent/**` has its own `SecurityFilterChain` (`@Order(1)`): Bearer API key only, stateless, no Basic/form/session/CSRF. Browser routes never accept keys. Keys are `tlk_<prefix>_<secret>`, stored as SHA-256 only, with scopes, expiry and revoke. Per-key rate limit, optional HMAC signing (timestamp + nonce), and one activity-log row per call. Money and send actions are `ApprovalAction`s that agents can only propose; they run in the owner's request on approve, and a key can never approve its own proposal. Tasks built from email are `untrusted`; direct writes while working them return 409 (propose instead).
+**Consequences:** Rate limit and nonce cache are in memory (fine with `max-instances=1`). Existing controllers are reused by setting the key owner as principal.
+
+## 2026-11-28 Gmail / Docs via the owner's OAuth, drafts only
+**Context:** Objective 3 assistant needs business mail and Docs.
+**Decision:** Scopes `gmail.modify`, `gmail.compose`, `drive.file` (no `gmail.send`, no full `drive`). Refresh token AES-GCM encrypted with `APP_TOKEN_ENC_KEY`. Agent can read (wrapped as untrusted), label and draft; sending is a `mail_send` approval.
+**Consequences:** A plain @gmail.com account in OAuth "Testing" mode must reconnect every 7 days; a Workspace account with an Internal consent screen avoids that.
 
 ## 2026-04-27 DocumentDB over RDS PostgreSQL [SUPERSEDED]
 **Superseded by:** MongoDB Atlas (2026 deploy)

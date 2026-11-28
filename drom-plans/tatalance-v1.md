@@ -1,6 +1,6 @@
 ---
 title: "Tatalance v1 — MVP: Book a Ride, Complete It, Get Paid"
-status: in-progress
+status: paused  # 2026-11-28: v2 objectives first (tatalance-objectives.md)
 created: 2026-04-27
 updated: 2026-06-27
 current_chapter: epic-14

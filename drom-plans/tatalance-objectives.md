@@ -39,8 +39,8 @@ service over HTTPS, using its own database, at $0/month. AWS (Elastic Beanstalk 
 - [ ] Each service uses only its own DB (verify by its connection string / DB name in logs)
 - [ ] Login works on an iPhone over the `*.run.app` HTTPS URL. CloudFront is no longer needed.
 - [ ] The GCP billing report shows $0 for a full month, and a budget alert at $1 is configured
-- [ ] No long-lived cloud keys in GitHub. Deploys use Workload Identity Federation (keyless, like the current AWS OIDC)
-- [ ] The AWS deploy workflow is deleted, and the AWS + Atlas paid resources are shut down or left to lapse
+- [x] No long-lived cloud keys in GitHub. Deploys use Workload Identity Federation (keyless, like the current AWS OIDC)
+- [ ] The AWS deploy workflow is deleted (done), and the AWS + Atlas paid resources are shut down or left to lapse (drom)
 
 **Key results / steps**
 1. **Atlas:** create a free M0 cluster with the 3 DBs. `mongodump` the old data first if Atlas still allows access.
@@ -99,13 +99,13 @@ secret that only I hold. So:
 - **Rate limits** per key, plus **audit**: every agent call is written to the activity log with key id, tool, arguments and result.
 
 **Success criteria**
-- [ ] A call without a key, or with a revoked or expired key, gets 401. A call with a valid key but the wrong scope gets 403 (tests exist for both)
-- [ ] Keys are stored only as hashes. The plaintext is shown exactly once at creation
-- [ ] Every agent action shows up in the activity log tagged with which agent
-- [ ] Money and client-facing actions create `needs_approval` items. Nothing executes until I approve in the UI
-- [ ] Task inbox works: create task → bot claims it (atomic, with a lease) → bot completes it → UI shows the result
-- [ ] A `tata` CLI (shell script or small Java/Python tool) can list, create and approve tasks using a key from an env var
-- [ ] My bot checks every minute and calls Grok **only** when a pending task exists
+- [x] A call without a key, or with a revoked or expired key, gets 401. A call with a valid key but the wrong scope gets 403 (tests exist for both)
+- [x] Keys are stored only as hashes. The plaintext is shown exactly once at creation
+- [x] Every agent action shows up in the activity log tagged with which agent
+- [x] Money and client-facing actions create `needs_approval` items. Nothing executes until I approve in the UI
+- [x] Task inbox works: create task → bot claims it (atomic, with a lease) → bot completes it → UI shows the result
+- [x] A `tata` CLI (shell script or small Java/Python tool) can list, create and approve tasks using a key from an env var
+- [x] My bot checks every minute and calls Grok **only** when a pending task exists
 
 **Key results / steps**
 1. `ApiKey` model + admin UI (create, list, revoke) + `ApiKeyAuthFilter` on `/api/agent/**`
@@ -134,12 +134,12 @@ secret that only I hold. So:
 (e.g. create invoices or summaries as Docs). Everything goes through the Objective 2 task inbox and guardrails.
 
 **Success criteria**
-- [ ] Chat panel in `index.html` / `freelance.html`: send a message → a task is created → the bot's answer appears. Replies refresh every few seconds while one is pending
-- [ ] Chat history is saved per user/profile and can be cleared
+- [x] Chat panel in `index.html` / `freelance.html`: send a message → a task is created → the bot's answer appears. Replies refresh every few seconds while one is pending
+- [x] Chat history is saved per user/profile and can be cleared
 - [ ] The Gmail connection uses OAuth for the business account only, with minimal scopes, and the refresh token is stored encrypted in Secret Manager or the DB (never in git)
 - [ ] The bot can label and summarize new mail and **create drafts**. Sending needs an approval click
 - [ ] The bot can create and update Google Docs it created (`drive.file` scope), e.g. an invoice or monthly summary Doc
-- [ ] Email content is treated as **untrusted**. Instructions inside emails are never executed without my approval (prompt-injection guard + tests)
+- [x] Email content is treated as **untrusted**. Instructions inside emails are never executed without my approval (prompt-injection guard + tests)
 - [ ] It all still costs $0 in Google hosting
 
 **Key results / steps**
@@ -160,6 +160,27 @@ secret that only I hold. So:
 7. Docs: template Doc → copy → fill from invoice/ride data → link it on the invoice record.
 
 ---
+
+## Progress (2026-11-28, PR from `claude/project-thread-ghtmwm`)
+
+Built and tested in the repo (`mvn clean verify`: 362 tests, line 84%, branch 62%):
+- **Obj 1:** `Dockerfile` (verified: starts in ~4 s on `PORT`, prod profile), `ci.yml` (tests on PRs/main), `deploy-gcp.yml`
+  (prod/luciano/drom → Cloud Run + smoke test; skipped until `GCP_PROJECT_ID` is set), AWS `deploy.yml` removed,
+  `scripts/gcp-bootstrap.sh` (budget, Artifact Registry cleanup, secrets, per-env service accounts, WIF), docs updated.
+- **Obj 2:** `com.tatalance.agent` (ApiKey, AgentSecurityConfig, ApiKeyAuthFilter, AgentTask inbox, approvals,
+  rate limit, HMAC signing, audit), `/assistant.html` key manager, `scripts/tata`, `scripts/grokbot/runner.py`
+  (checked end to end against a local app with a stub Grok, signed requests included).
+- **Obj 3:** chat + approvals widget (`js/assistant.js`), `com.tatalance.google` (OAuth connect, AES-GCM refresh token,
+  Gmail list/label/draft, `mail_send` approval, Docs create/copy-template/fill, invoice `docUrl`), untrusted-mail guard.
+
+Needs drom's hands (console / credentials), in order:
+1. Atlas: create the free M0 cluster, 3 DBs + 3 DB users, network `0.0.0.0/0`; `mongodump` old data if still reachable.
+2. GCP: `bash scripts/gcp-bootstrap.sh --project <id> --billing <billing-account>` (paste each env's Mongo URI when asked), then `gh variable set` the 4 values it prints.
+3. Merge the PR to `main`, then merge `main` into `prod`, `luciano`, `drom` (each push deploys). Check iPhone login on each `*.run.app` URL.
+4. Optional: GitHub environment `prod` with a required reviewer.
+5. Google OAuth client (same project): consent screen (Internal if Workspace), redirect URI `https://<service>/api/google/callback`; store `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `APP_TOKEN_ENC_KEY` in Secret Manager and add them to the service.
+6. Bot: create a key on `/assistant.html` (scopes `tasks:rw` + tools, **not** `approvals:write`), set `XAI_API_KEY` + an xAI spend limit, schedule `runner.py` every minute.
+7. Close or let the AWS account lapse; remove the old `AWS_ROLE_ARN` / `MONGODB_URI` repo secrets.
 
 ## Open decisions (drom)
 - [ ] Is the business email Google Workspace or plain @gmail.com? (Objective 3, step 3)

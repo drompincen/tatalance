@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assistant settings — Tatalance</title>
+<style>
+  :root { --brand: #1f4e79; --line: #ddd; --muted: #666; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px system-ui, sans-serif; background: #f6f7f9; color: #222; }
+  header { background: var(--brand); color: #fff; padding: 12px 16px; display: flex; gap: 12px; align-items: center; }
+  header a { color: #fff; }
+  header h1 { font-size: 18px; margin: 0; flex: 1; }
+  main { max-width: 820px; margin: 0 auto; padding: 16px; }
+  section { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  h2 { font-size: 16px; margin: 0 0 8px; }
+  p.hint { color: var(--muted); margin: 4px 0 12px; font-size: 13px; }
+  label { display: block; margin: 8px 0 4px; font-weight: 600; font-size: 13px; }
+  input[type=text], input[type=number] { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+  .scopes { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px; }
+  .scopes label { font-weight: 400; margin: 0; }
+  button { padding: 8px 14px; border-radius: 6px; border: 1px solid var(--brand); background: var(--brand); color: #fff; cursor: pointer; font: inherit; }
+  button.secondary { background: #fff; color: var(--brand); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .key-once { background: #fff8e1; border: 1px solid #f0c36d; padding: 10px; border-radius: 6px; word-break: break-all; display: none; }
+  .key-once code { font-size: 14px; }
+  .revoked { color: var(--muted); text-decoration: line-through; }
+  .table-wrap { overflow-x: auto; }
+</style>
+</head>
+<body>
+<header>
+  <a href="/index.html" data-l="back">← Back</a>
+  <h1 data-l="title">Assistant settings</h1>
+  <button type="button" class="secondary" id="lang-btn">ES</button>
+</header>
+<main>
+  <section id="google">
+    <h2 data-l="googleTitle">Business Google account (Gmail + Docs)</h2>
+    <p class="hint" data-l="googleHint">Lets your assistant read and label mail, write drafts, and create Docs. Sending an email always waits for your approval.</p>
+    <p id="google-status">…</p>
+    <button type="button" id="google-connect" data-l="connect">Connect Google</button>
+    <button type="button" class="secondary" id="google-disconnect" data-l="disconnect">Disconnect</button>
+  </section>
+
+  <section id="keys">
+    <h2 data-l="keysTitle">Agent API keys</h2>
+    <p class="hint" data-l="keysHint">Only callers holding one of these keys can use /api/agent. Keep the key in your bot runner, never in a prompt. The key is shown once.</p>
+    <form id="key-form">
+      <label for="key-name" data-l="name">Name</label>
+      <input type="text" id="key-name" required maxlength="60" placeholder="grokbot">
+      <label data-l="scopes">Scopes</label>
+      <div class="scopes" id="key-scopes"></div>
+      <label for="key-ttl" data-l="ttl">Expires after (days)</label>
+      <input type="number" id="key-ttl" min="1" max="365" value="90">
+      <p><button type="submit" data-l="create">Create key</button></p>
+    </form>
+    <div class="key-once" id="key-once"><span data-l="copyNow">Copy this key now. It is not shown again:</span><br><code id="key-plain"></code></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th data-l="name">Name</th><th data-l="scopes">Scopes</th><th data-l="expires">Expires</th><th data-l="lastUsed">Last used</th><th></th></tr></thead>
+        <tbody id="key-rows"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<script>
+(function () {
+  'use strict';
+  var L = {
+    en: { back: '← Back', title: 'Assistant settings', googleTitle: 'Business Google account (Gmail + Docs)',
+      googleHint: 'Lets your assistant read and label mail, write drafts, and create Docs. Sending an email always waits for your approval.',
+      connect: 'Connect Google', disconnect: 'Disconnect', keysTitle: 'Agent API keys',
+      keysHint: 'Only callers holding one of these keys can use /api/agent. Keep the key in your bot runner, never in a prompt. The key is shown once.',
+      name: 'Name', scopes: 'Scopes', ttl: 'Expires after (days)', create: 'Create key', expires: 'Expires', lastUsed: 'Last used',
+      copyNow: 'Copy this key now. It is not shown again:', revoke: 'Revoke', revoked: 'revoked', never: 'never',
+      notConfigured: 'Google is not set up on this server yet (needs GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and APP_TOKEN_ENC_KEY).',
+      connectedAs: 'Connected as ', notConnected: 'Not connected.', confirmRevoke: 'Revoke this key? Its bot stops working right away.' },
+    es: { back: '← Volver', title: 'Ajustes del asistente', googleTitle: 'Cuenta de Google del negocio (Gmail + Docs)',
+      googleHint: 'Permite al asistente leer y etiquetar correo, escribir borradores y crear Docs. Enviar un correo siempre espera tu aprobación.',
+      connect: 'Conectar Google', disconnect: 'Desconectar', keysTitle: 'Claves API de agentes',
+      keysHint: 'Solo quien tenga una de estas claves puede usar /api/agent. Guarda la clave en tu bot, nunca en un prompt. Se muestra una sola vez.',
+      name: 'Nombre', scopes: 'Permisos', ttl: 'Vence en (días)', create: 'Crear clave', expires: 'Vence', lastUsed: 'Último uso',
+      copyNow: 'Copia esta clave ahora. No se vuelve a mostrar:', revoke: 'Revocar', revoked: 'revocada', never: 'nunca',
+      notConfigured: 'Google aún no está configurado en este servidor (faltan GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET y APP_TOKEN_ENC_KEY).',
+      connectedAs: 'Conectado como ', notConnected: 'No conectado.', confirmRevoke: '¿Revocar esta clave? Su bot deja de funcionar de inmediato.' }
+  };
+  var lang = 'en';
+  try { lang = localStorage.getItem('tatalance-lang') || ((navigator.language || '').indexOf('es') === 0 ? 'es' : 'en'); } catch (e) { /* ignore */ }
+  function tr(k) { return (L[lang] || L.en)[k] || k; }
+  function apply() {
+    document.documentElement.lang = lang;
+    document.querySelectorAll('[data-l]').forEach(function (n) { n.textContent = tr(n.getAttribute('data-l')); });
+    document.getElementById('lang-btn').textContent = lang === 'es' ? 'EN' : 'ES';
+  }
+  function api(method, url, body) {
+    return fetch(url, { method: method, credentials: 'same-origin',
+      headers: body ? { 'Content-Type': 'application/json', 'Accept-Language': lang } : { 'Accept-Language': lang },
+      body: body ? JSON.stringify(body) : undefined }).then(function (r) {
+        if (r.status === 401) { location.href = '/login.html'; throw new Error('auth'); }
+        return r.json().then(function (j) { if (!r.ok) throw new Error(j.message || j.error || r.status); return j; });
+      });
+  }
+  function fmt(d) { return d ? new Date(d).toLocaleString(lang) : tr('never'); }
+  function cell(tr_, text, cls) { var td = document.createElement('td'); td.textContent = text; if (cls) td.className = cls; tr_.appendChild(td); return td; }
+
+  function loadGoogle() {
+    api('GET', '/api/google/status').then(function (s) {
+      var p = document.getElementById('google-status');
+      p.textContent = !s.configured ? tr('notConfigured') : s.connected ? tr('connectedAs') + (s.email || '') : tr('notConnected');
+      document.getElementById('google-connect').disabled = !s.configured;
+      document.getElementById('google-disconnect').style.display = s.connected ? '' : 'none';
+    });
+  }
+  function loadScopes() {
+    api('GET', '/api/keys/scopes').then(function (scopes) {
+      var box = document.getElementById('key-scopes');
+      box.textContent = '';
+      scopes.slice().sort().forEach(function (s) {
+        var l = document.createElement('label');
+        var c = document.createElement('input');
+        c.type = 'checkbox'; c.value = s; c.checked = ['tasks:rw', 'clients:read', 'rides:read', 'stats:read'].indexOf(s) >= 0;
+        l.appendChild(c); l.appendChild(document.createTextNode(' ' + s));
+        box.appendChild(l);
+      });
+    });
+  }
+  function loadKeys() {
+    api('GET', '/api/keys').then(function (keys) {
+      var rows = document.getElementById('key-rows');
+      rows.textContent = '';
+      keys.forEach(function (k) {
+        var row = document.createElement('tr');
+        cell(row, k.name + ' (' + k.prefix + '…)' + (k.revokedAt ? ' — ' + tr('revoked') : ''), k.revokedAt ? 'revoked' : '');
+        cell(row, (k.scopes || []).join(', '));
+        cell(row, fmt(k.expiresAt));
+        cell(row, fmt(k.lastUsedAt));
+        var td = cell(row, '');
+        if (!k.revokedAt) {
+          var b = document.createElement('button');
+          b.className = 'secondary'; b.type = 'button'; b.textContent = tr('revoke');
+          b.onclick = function () { if (confirm(tr('confirmRevoke'))) api('DELETE', '/api/keys/' + encodeURIComponent(k.id)).then(loadKeys); };
+          td.appendChild(b);
+        }
+        rows.appendChild(row);
+      });
+    });
+  }
+  document.getElementById('key-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var scopes = Array.prototype.map.call(document.querySelectorAll('#key-scopes input:checked'), function (c) { return c.value; });
+    api('POST', '/api/keys', { name: document.getElementById('key-name').value, scopes: scopes,
+      ttlDays: parseInt(document.getElementById('key-ttl').value, 10) || 90 }).then(function (k) {
+      document.getElementById('key-plain').textContent = k.key;
+      document.getElementById('key-once').style.display = 'block';
+      loadKeys();
+    }).catch(function (err) { alert(err.message); });
+  });
+  document.getElementById('google-connect').onclick = function () { location.href = '/api/google/connect'; };
+  document.getElementById('google-disconnect').onclick = function () { api('DELETE', '/api/google').then(loadGoogle); };
+  document.getElementById('lang-btn').onclick = function () {
+    lang = lang === 'es' ? 'en' : 'es';
+    try { localStorage.setItem('tatalance-lang', lang); } catch (e) { /* ignore */ }
+    apply(); loadKeys();
+  };
+  apply(); loadGoogle(); loadScopes(); loadKeys();
+})();
+</script>
+</body>
+</html>

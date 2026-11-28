@@ -1,2 +1,2 @@
 # Cloud profile — Flapdoodle excluded at build time via Maven -P-dev flag.
-# Spring Data MongoDB uses SPRING_DATA_MONGODB_URI env var set in Elastic Beanstalk.
+# Spring Data MongoDB uses SPRING_DATA_MONGODB_URI env var (Cloud Run: mounted from Secret Manager).

@@ -15,7 +15,8 @@ spring:
       enabled: true
 
 server:
-  port: 8080
+  port: ${PORT:8080}
+  forward-headers-strategy: framework
 
 springdoc:
   swagger-ui:
@@ -27,6 +28,11 @@ springdoc:
 app:
   db:
     type: ${APP_DB_TYPE:embedded}
+  # Objective 2: agent API (/api/agent/**, API keys only)
+  agent:
+    rate-limit-per-minute: ${APP_AGENT_RATE_LIMIT:120}
+    require-signature: ${APP_AGENT_REQUIRE_SIGNATURE:false}
+    lease-seconds: 300
 
 logging:
   level:

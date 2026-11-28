@@ -5,12 +5,14 @@
 This is a two-person project: **drom** (father, lead) and **luciano** (son, learning Java/cloud/MongoDB).
 Both use Claude Code in WSL2. Each has their own branch and cloud sandbox.
 
-| Developer | Branch | EB Environment | MongoDB DB |
+| Developer | Branch | Cloud Run service (auto-deploy on push) | MongoDB DB (one free Atlas M0) |
 |---|---|---|---|
 | drom | `drom` | `tatalance-drom` | `tatalance-drom` |
 | luciano | `luciano` | `tatalance-luciano` | `tatalance-luciano` |
-| shared QA | `main` | `tatalance-qa` | `tatalance-qa` |
-| prod | manual | `tatalance-prod` | `tatalance-prod` |
+| prod | `prod` | `tatalance-prod` | `tatalance-prod` |
+| integration | `main` | none (PR target, CI tests only) | n/a |
+
+Hosting moved from AWS to Google Cloud Run in Nov 2026 (`drom-plans/tatalance-objectives.md`). The old `tatalance-qa` env is retired.
 
 ## Session Start Protocol
 
@@ -101,12 +103,14 @@ If not, follow `docs/luciano-setup.md` Step 2.
 
 ## Cloud Infrastructure
 
-- AWS Account: `043272859271` (us-east-1)
-- EB Application: `tatalance`
-- MongoDB Atlas cluster: `tatalance-cluster.6mdixph.mongodb.net`
-- GitHub Actions deploys via OIDC (no long-lived AWS keys in repo)
-- Pipeline: push to branch → build JAR (Flapdoodle excluded via `-P-dev`) → deploy to matching EB env
-- HTTPS via CloudFront (one distribution per EB env; EB domains are HTTP-only and mobile needs HTTPS). The `*.cloudfront.net` domains are random and change if a distribution is recreated (recreated 2026-06-30 after a billing lapse, which broke old mobile links). Look up with `aws cloudfront list-distributions --profile drom-admin`. Current — drom `https://d22fckr1nry9y2.cloudfront.net`, luciano `https://d1azhf85ydpcl8.cloudfront.net`, prod `https://d233sbm7obwqjh.cloudfront.net`; open `/login.html`. How it works: `context/DECISIONS.md`.
+- **Google Cloud Run**, $0/month target (free tier, `min-instances=0`, `max-instances=1`, $1 budget alert). Region from repo variable `GCP_REGION` (default `us-central1`).
+- One-time setup: `scripts/gcp-bootstrap.sh` (project, budget, Artifact Registry with cleanup, Secret Manager `mongodb-uri-<env>`, per-env runtime service accounts, Workload Identity Federation). Then set repo variables `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_WIF_PROVIDER`, `GCP_DEPLOY_SA`.
+- Pipeline: `.github/workflows/deploy-gcp.yml`: push to `prod|luciano|drom` → `mvn clean verify` → Docker image (`Dockerfile`, Flapdoodle excluded via `-P-dev`) → `gcloud run deploy tatalance-<branch>` → smoke test (`/api/info`, `/login.html`). Deploy is skipped until `GCP_PROJECT_ID` is set. `ci.yml` runs tests on PRs and `main`.
+- Keyless deploys via Workload Identity Federation (no long-lived cloud keys in GitHub).
+- URLs: `https://tatalance-<env>-<hash>.<region>.run.app` (HTTPS built in, no CloudFront). Look up with `gcloud run services list`.
+- MongoDB Atlas: one free M0 cluster, one DB + one DB user per env. Network access `0.0.0.0/0` (Cloud Run has no fixed egress IP on the free tier).
+- Agent API (`/api/agent/**`, API keys only), chat, and Gmail/Docs assistant: see README "Assistant and agent API".
+- **Legacy AWS (lapsed Nov 2026, do not use):** account `043272859271`, EB app `tatalance`, CloudFront distributions. Kept only for history in `context/DECISIONS.md`.
 
 ---
 

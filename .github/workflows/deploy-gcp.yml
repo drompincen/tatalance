@@ -1,0 +1,75 @@
+name: Deploy (Cloud Run)
+
+# Each of these branches deploys to its own Cloud Run service: tatalance-<branch>.
+# Setup is one-time: scripts/gcp-bootstrap.sh, then set the repo variables it prints.
+# Until GCP_PROJECT_ID is set, only the tests run (no failing deploys, no failure emails).
+on:
+  push:
+    branches: [prod, luciano, drom]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  REGION: ${{ vars.GCP_REGION || 'us-central1' }}
+  REPO: ${{ vars.GCP_AR_REPO || 'tatalance' }}
+  SERVICE: tatalance-${{ github.ref_name }}
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: test
+    if: ${{ vars.GCP_PROJECT_ID != '' && contains(fromJSON('["prod","luciano","drom"]'), github.ref_name) }}
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build and push image
+        run: |
+          IMAGE="$REGION-docker.pkg.dev/$PROJECT_ID/$REPO/$SERVICE:${GITHUB_SHA::12}"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+
+      - name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy "$SERVICE" \
+            --image "$IMAGE" \
+            --region "$REGION" \
+            --service-account "tatalance-run-${GITHUB_REF_NAME}@$PROJECT_ID.iam.gserviceaccount.com" \
+            --allow-unauthenticated \
+            --min-instances 0 --max-instances 1 \
+            --memory 1Gi --cpu 1 --concurrency 40 --timeout 60 \
+            --cpu-boost \
+            --set-env-vars "SPRING_PROFILES_ACTIVE=prod,APP_DB_TYPE=atlas,APP_ENV=${GITHUB_REF_NAME}" \
+            --set-secrets "SPRING_DATA_MONGODB_URI=mongodb-uri-${GITHUB_REF_NAME}:latest"
+
+      - name: Smoke test
+        run: |
+          URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')
+          echo "Service URL: $URL" >> "$GITHUB_STEP_SUMMARY"
+          for i in $(seq 1 12); do
+            if curl -sf --max-time 30 "$URL/api/info" && curl -sf --max-time 30 -o /dev/null "$URL/login.html"; then
+              echo; echo "Smoke OK on attempt $i"; exit 0
+            fi
+            echo "waiting for $URL ($i)"; sleep 10
+          done
+          echo "::error::Smoke test failed for $URL"; exit 1
